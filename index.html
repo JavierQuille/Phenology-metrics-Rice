@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phenology Metrics V3 — Robust Rice Crop Analysis</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+<style>
+:root {
+  --bg: #f7f8fa;
+  --bg2: #eef0f4;
+  --card: #ffffff;
+  --card-hover: #f0f4f8;
+  --border: #d8dfe8;
+  --accent: #16a34a;
+  --accent-dim: #dcfce7;
+  --onset: #0284c7;
+  --max: #dc2626;
+  --offset: #7c3aed;
+  --warn: #d97706;
+  --danger: #dc2626;
+  --text: #1e293b;
+  --muted: #64748b;
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'DM Sans', sans-serif;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:var(--bg); color:var(--text); font-family:var(--sans); min-height:100vh; }
+body::before {
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+  background-image:
+    linear-gradient(rgba(22,163,74,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(22,163,74,0.04) 1px, transparent 1px);
+  background-size:40px 40px;
+}
+.app { position:relative; z-index:1; max-width:1060px; margin:0 auto; padding:28px 24px; }
+
+/* Header */
+.header { display:flex; align-items:center; gap:16px; margin-bottom:32px; animation:fadeDown .6s ease-out; }
+@keyframes fadeDown { from{opacity:0;transform:translateY(-12px)} to{opacity:1;transform:translateY(0)} }
+.header-icon {
+  width:48px; height:48px; border-radius:12px;
+  background:linear-gradient(135deg,var(--accent-dim),#f0fdf4);
+  display:flex; align-items:center; justify-content:center;
+  font-size:24px; border:1px solid rgba(22,163,74,0.2);
+}
+.header h1 { font-family:var(--mono); font-weight:800; font-size:20px; color:var(--accent); letter-spacing:-.5px; }
+.header p { font-size:12px; color:var(--muted); letter-spacing:2px; text-transform:uppercase; margin-top:2px; }
+.header .ver { font-size:10px; color:var(--accent); background:var(--accent-dim); padding:2px 8px; border-radius:4px; font-family:var(--mono); font-weight:700; margin-left:8px; }
+
+/* Tabs */
+.tabs { display:flex; gap:6px; margin-bottom:24px; animation:fadeDown .6s ease-out .1s both; }
+.tab-btn {
+  font-family:var(--mono); font-weight:700; font-size:11px;
+  padding:9px 20px; border-radius:6px; cursor:pointer;
+  text-transform:uppercase; letter-spacing:1.2px;
+  border:1px solid var(--border); background:transparent;
+  color:var(--muted); transition:all .25s;
+}
+.tab-btn:hover { border-color:var(--accent); color:var(--accent); }
+.tab-btn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+
+/* Cards */
+.card {
+  background:var(--card); border:1px solid var(--border);
+  border-radius:12px; padding:20px; margin-bottom:16px;
+  box-shadow:0 1px 3px rgba(0,0,0,.06);
+  animation:fadeUp .5s ease-out both;
+}
+@keyframes fadeUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+.card-label {
+  font-family:var(--mono); font-size:11px; color:var(--muted);
+  text-transform:uppercase; letter-spacing:1.5px; margin-bottom:12px;
+}
+
+/* Inputs */
+input[type="text"], input[type="number"] {
+  background:var(--bg); border:1px solid var(--border);
+  border-radius:6px; color:var(--text); padding:9px 12px;
+  font-family:var(--mono); font-size:13px; outline:none;
+  width:100%; transition:border-color .2s;
+}
+input:focus { border-color:var(--accent); }
+
+/* Upload */
+.upload-zone {
+  border:2px dashed var(--border); border-radius:10px;
+  padding:36px; text-align:center; cursor:pointer; transition:all .3s;
+}
+.upload-zone:hover { border-color:var(--accent); background:rgba(22,163,74,.03); }
+
+/* Badge */
+.badge {
+  display:inline-block; padding:3px 9px; border-radius:4px;
+  font-family:var(--mono); font-size:11px; font-weight:600;
+}
+.badge-green { background:rgba(22,163,74,.1); color:var(--accent); border:1px solid rgba(22,163,74,.2); }
+.badge-yellow { background:rgba(217,119,6,.1); color:var(--warn); border:1px solid rgba(217,119,6,.2); }
+.badge-red { background:rgba(220,38,38,.1); color:var(--danger); border:1px solid rgba(220,38,38,.2); }
+
+/* Seeds */
+.seed-row { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+.seed-key { font-family:var(--mono); font-size:13px; color:var(--accent); min-width:80px; font-weight:600; }
+.seed-del { background:none; border:none; color:var(--danger); cursor:pointer; font-size:18px; font-family:var(--mono); padding:0 6px; }
+.seed-add-btn {
+  background:var(--accent); color:#fff; border:none; border-radius:6px;
+  padding:8px 16px; font-family:var(--mono); font-weight:700; font-size:14px; cursor:pointer;
+}
+
+/* Run */
+.run-btn {
+  width:100%; padding:16px; border:none; border-radius:10px;
+  font-family:var(--mono); font-weight:800; font-size:14px;
+  text-transform:uppercase; letter-spacing:2px; cursor:pointer; transition:all .3s;
+}
+.run-btn.enabled { background:linear-gradient(135deg,var(--accent),#22d36e); color:#fff; }
+.run-btn.enabled:hover { transform:translateY(-1px); box-shadow:0 6px 24px rgba(22,163,74,.25); }
+.run-btn.disabled { background:var(--border); color:var(--muted); cursor:not-allowed; }
+
+/* Params */
+.params-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.params-grid-4 { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:16px; }
+
+/* Table */
+.table-wrap { overflow-x:auto; border-radius:10px; border:1px solid var(--border); }
+table { width:100%; border-collapse:collapse; font-family:var(--mono); font-size:11px; }
+thead tr { background:var(--bg2); }
+th { padding:11px 10px; text-align:left; color:var(--muted); font-weight:600; border-bottom:1px solid var(--border); white-space:nowrap; font-size:10px; text-transform:uppercase; letter-spacing:.8px; }
+td { padding:9px 10px; border-bottom:1px solid var(--border); }
+tbody tr { cursor:pointer; transition:background .15s; }
+tbody tr:hover { background:var(--card-hover); }
+
+/* Chips */
+.plot-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:18px; }
+.chip {
+  font-family:var(--mono); font-size:11px; font-weight:600;
+  padding:6px 14px; border-radius:6px; cursor:pointer;
+  border:1px solid var(--border); background:var(--card);
+  color:var(--muted); transition:all .2s;
+}
+.chip:hover { border-color:var(--accent); color:var(--accent); }
+.chip.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+
+/* Metric cards */
+.metrics-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:10px; margin-top:20px; }
+.metric-card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:12px 14px; }
+.metric-label { font-family:var(--mono); font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
+.metric-value { font-family:var(--mono); font-size:18px; font-weight:700; margin-top:3px; }
+.metric-unit { font-size:10px; color:var(--muted); margin-left:3px; }
+
+/* Chart */
+.chart-container { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:8px; }
+
+/* Export */
+.export-btn {
+  background:rgba(22,163,74,.08); color:var(--accent);
+  border:1px solid rgba(22,163,74,.2); border-radius:6px;
+  padding:7px 18px; font-family:var(--mono); font-weight:700; font-size:12px; cursor:pointer;
+}
+.export-btn:hover { background:rgba(22,163,74,.15); }
+
+.results-header { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+.results-header .spacer { flex:1; }
+.footer { margin-top:48px; border-top:1px solid var(--border); padding-top:18px; text-align:center; font-family:var(--mono); font-size:10px; color:var(--muted); letter-spacing:1.5px; }
+.hidden { display:none; }
+.skipped-item { font-size:11px; color:var(--muted); margin-bottom:4px; }
+
+/* Debug section */
+.debug-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; margin-top:12px; }
+.debug-card { background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
+.debug-label { font-family:var(--mono); font-size:8px; color:var(--muted); text-transform:uppercase; letter-spacing:.8px; }
+.debug-value { font-family:var(--mono); font-size:13px; font-weight:600; margin-top:2px; color:var(--text); }
+
+@media (max-width:640px) {
+  .params-grid, .params-grid-4 { grid-template-columns:1fr; }
+  .metrics-grid { grid-template-columns:repeat(2,1fr); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="header">
+    <div class="header-icon">🌾</div>
+    <div>
+      <h1>PHENOLOGY METRICS <span class="ver">V3 ROBUST</span></h1>
+      <p>Rice Crop Analysis · Interpolated Crossings</p>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('config')">Configuración</button>
+    <button class="tab-btn" onclick="switchTab('results')">Resultados</button>
+    <button class="tab-btn" onclick="switchTab('chart')">Gráficos</button>
+  </div>
+
+  <!-- CONFIG -->
+  <div id="tab-config">
+    <div class="card">
+      <div class="card-label">Archivo de entrada (.xlsx / .csv)</div>
+      <div class="upload-zone" onclick="document.getElementById('file-input').click()">
+        <input type="file" id="file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFile(event)">
+        <div style="font-size:36px;margin-bottom:8px;opacity:.5">📂</div>
+        <div id="upload-text" style="font-size:13px;color:var(--muted)">Clic para seleccionar archivo</div>
+      </div>
+      <div id="file-info" style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--muted)"></div>
+    </div>
+
+    <div class="params-grid-4">
+      <div class="card">
+        <div class="card-label">Columna fecha</div>
+        <input type="text" id="date-col" value="date">
+      </div>
+      <div class="card">
+        <div class="card-label">Ratio threshold</div>
+        <input type="number" id="ratio" value="0.15" step="0.01" min="0" max="1">
+      </div>
+      <div class="card">
+        <div class="card-label">Seed buffer (días)</div>
+        <input type="number" id="seed-buffer" value="0" step="1" min="0">
+      </div>
+      <div class="card">
+        <div class="card-label">Confirm points</div>
+        <input type="number" id="confirm-pts" value="2" step="1" min="1" max="10">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Fechas de siembra (Seed Dates)</div>
+      <div id="seeds-container"></div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <input type="text" id="new-seed-key" placeholder="ID (ej: FPF)">
+        <input type="text" id="new-seed-val" placeholder="dd/mm/yyyy">
+        <button class="seed-add-btn" onclick="addSeed()">+</button>
+      </div>
+    </div>
+
+    <button class="run-btn disabled" id="run-btn" onclick="runProcess()">▶ Calcular métricas</button>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="tab-results" class="hidden"><div id="results-content"></div></div>
+
+  <!-- CHART -->
+  <div id="tab-chart" class="hidden"><div id="chart-content"></div></div>
+
+  <div class="footer">PHENOLOGY METRICS V3 ROBUST · INTERPOLATED CROSSINGS · 2026</div>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════
+let rawData = null, results = [], skipped = [], selectedPlot = null, phenoChart = null;
+
+let seeds = {
+  "FPF": "12/12/2021",
+  "FSV-EC": "24/12/2021",
+  "FSV-G": "10/12/2021",
+  "FSV-SJ": "07/12/2021",
+  "FSV-T": "09/12/2021"
+};
+
+// ══════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════
+function parseDateFlex(v) {
+  if (v instanceof Date && !isNaN(v)) return v;
+  if (typeof v === 'number') return new Date(new Date(1899,11,30).getTime() + v * 864e5);
+  const s = String(v).trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return new Date(+m[3], +m[2]-1, +m[1]);
+  const d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+function daysBetween(a, b) { return Math.round((b - a) / 864e5); }
+function fmtDate(d) {
+  if (!d) return '';
+  const dd = d instanceof Date ? d : new Date(d);
+  return isNaN(dd) ? '' : dd.toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:'numeric'});
+}
+function trapz(y, x) {
+  let s = 0;
+  for (let i = 1; i < y.length; i++) s += .5*(y[i]+y[i-1])*(x[i]-x[i-1]);
+  return s;
+}
+function findSeedDate(plotId, seedMap) {
+  const pid = String(plotId).replace('_S2','');
+  for (const [k,v] of Object.entries(seedMap)) { if (pid.includes(k)) return parseDateFlex(v); }
+  return null;
+}
+
+// ══════════════════════════════════════════
+// INTERPOLATION for crossing date
+// ══════════════════════════════════════════
+function interpDate(t1, t2, y1, y2, threshold) {
+  if (y2 === y1) return t1;
+  const frac = (threshold - y1) / (y2 - y1);
+  return new Date(t1.getTime() + frac * (t2.getTime() - t1.getTime()));
+}
+
+// ══════════════════════════════════════════
+// CROSSING DETECTORS (robust, with confirm)
+// ══════════════════════════════════════════
+function findOnsetCrossing(dates, values, threshold, startIdx, endIdx, confirmPts) {
+  // First ascending crossing of threshold in [startIdx, endIdx)
+  // Validates with confirmPts consecutive points >= threshold
+  const n = values.length;
+  for (let i = startIdx; i < Math.min(endIdx, n - 1); i++) {
+    const y1 = values[i], y2 = values[i+1];
+    if (y1 <= threshold && y2 >= threshold && y2 >= y1) {
+      // Check confirm
+      const jEnd = Math.min(i + 1 + confirmPts, n);
+      let ok = true;
+      for (let j = i+1; j < jEnd; j++) { if (values[j] < threshold) { ok = false; break; } }
+      if (ok) {
+        const dt = interpDate(dates[i], dates[i+1], y1, y2, threshold);
+        return { date: dt, segIdx: i, value: threshold };
+      }
+    }
+  }
+  return null;
+}
+
+function findOffsetCrossing(dates, values, threshold, startIdx, endIdx, confirmPts) {
+  // First descending crossing of threshold in [startIdx, endIdx)
+  // Validates with confirmPts consecutive points <= threshold
+  const n = values.length;
+  for (let i = startIdx; i < Math.min(endIdx, n - 1); i++) {
+    const y1 = values[i], y2 = values[i+1];
+    if (y1 >= threshold && y2 <= threshold && y2 <= y1) {
+      const jEnd = Math.min(i + 1 + confirmPts, n);
+      let ok = true;
+      for (let j = i+1; j < jEnd; j++) { if (values[j] > threshold) { ok = false; break; } }
+      if (ok) {
+        const dt = interpDate(dates[i], dates[i+1], y1, y2, threshold);
+        return { date: dt, segIdx: i, value: threshold };
+      }
+    }
+  }
+  return null;
+}
+
+// ══════════════════════════════════════════
+// CORE METRIC COMPUTATION (V3 Robust)
+// ══════════════════════════════════════════
+function computeMetrics(values, dates, seedDate, ratio, seedBufferDays, confirmPts) {
+  if (values.length < 5) return null;
+
+  // Sort by date
+  const idx = dates.map((_,i)=>i).sort((a,b) => dates[a]-dates[b]);
+  const sV = idx.map(i=>values[i]);
+  const sD = idx.map(i=>dates[i]);
+  const n = sV.length;
+
+  // MAX
+  let posMax = 0;
+  for (let i=1;i<n;i++) if (sV[i]>sV[posMax]) posMax=i;
+  const maxVal = sV[posMax], maxDate = sD[posMax];
+  const maxTime = daysBetween(seedDate, maxDate);
+
+  // ── ONSET ──
+  const searchStart = new Date(seedDate.getTime() - seedBufferDays * 864e5);
+  let posLeftStart = -1;
+  for (let i=0;i<n;i++) { if (sD[i] >= searchStart) { posLeftStart=i; break; } }
+  if (posLeftStart < 0 || posLeftStart >= posMax) return null;
+
+  // Min in [posLeftStart, posMax]
+  let posMinLeft = posLeftStart;
+  for (let i=posLeftStart+1; i<=posMax; i++) if (sV[i]<sV[posMinLeft]) posMinLeft=i;
+  const minLeft = sV[posMinLeft];
+  const leftBaseDate = sD[posMinLeft];
+  const thrOnset = minLeft + ratio * (maxVal - minLeft);
+
+  // Try interpolated crossing
+  const onsetCross = findOnsetCrossing(sD, sV, thrOnset, posMinLeft, posMax, confirmPts);
+  let onsetDate, onsetVal, onsetIdx;
+  if (onsetCross) {
+    onsetDate = onsetCross.date;
+    onsetVal = onsetCross.value;
+    onsetIdx = onsetCross.segIdx;
+  } else {
+    // Fallback: closest point to threshold
+    let bestD = Infinity, bestI = posMinLeft;
+    for (let i=posMinLeft; i<=posMax; i++) {
+      const d = Math.abs(sV[i]-thrOnset);
+      if (d<bestD) { bestD=d; bestI=i; }
+    }
+    onsetDate = sD[bestI];
+    onsetVal = sV[bestI];
+    onsetIdx = bestI;
+  }
+  const onsetTime = daysBetween(seedDate, onsetDate);
+
+  // ── OFFSET ──
+  if (n - posMax < 3) return null;
+
+  // Min in right side
+  let posMinRight = posMax;
+  for (let i=posMax+1;i<n;i++) if (sV[i]<sV[posMinRight]) posMinRight=i;
+  const minRight = sV[posMinRight];
+  const rightBaseDate = sD[posMinRight];
+  const thrOffset = minRight + ratio * (maxVal - minRight);
+
+  const offsetCross = findOffsetCrossing(sD, sV, thrOffset, posMax, n-1, confirmPts);
+  let offsetDate, offsetVal, offsetIdx;
+  if (offsetCross) {
+    offsetDate = offsetCross.date;
+    offsetVal = offsetCross.value;
+    offsetIdx = offsetCross.segIdx;
+  } else {
+    // Fallback: first point <= threshold after max
+    let found = false;
+    for (let i=posMax+1;i<n;i++) {
+      if (sV[i]<=thrOffset) { offsetDate=sD[i]; offsetVal=sV[i]; offsetIdx=i; found=true; break; }
+    }
+    if (!found) return null;
+  }
+  const offsetTime = daysBetween(seedDate, offsetDate);
+
+  if (offsetDate <= onsetDate) return null;
+
+  // ── SEASON ──
+  const seasonIdx = [];
+  for (let i=0;i<n;i++) { if (sD[i]>=onsetDate && sD[i]<=offsetDate) seasonIdx.push(i); }
+  if (seasonIdx.length < 3) return null;
+
+  const seasonVals = seasonIdx.map(i=>sV[i]);
+  const seasonDates = seasonIdx.map(i=>sD[i]);
+
+  const beforeMax = maxTime - onsetTime;
+  const afterMax = offsetTime - maxTime;
+  const lengthGS = offsetTime - onsetTime;
+  const greenUp = beforeMax>0 ? (maxVal-onsetVal)/beforeMax : NaN;
+  const brownDown = afterMax>0 ? (maxVal-offsetVal)/afterMax : NaN;
+
+  // Integrals with linear baseline
+  const xDays = seasonDates.map(d=>daysBetween(seedDate,d));
+  const y = seasonVals;
+  if (offsetTime===onsetTime) return null;
+
+  const baseline = xDays.map(x => onsetVal + ((offsetVal-onsetVal)/(offsetTime-onsetTime))*(x-onsetTime));
+  const yCorr = y.map((v,i)=>Math.max(0,v-baseline[i]));
+  const tindvi = trapz(yCorr, xDays);
+
+  let posMaxS=0;
+  for (let i=1;i<y.length;i++) if (y[i]>y[posMaxS]) posMaxS=i;
+  const tBefore = trapz(yCorr.slice(0,posMaxS+1), xDays.slice(0,posMaxS+1));
+  const tAfter = trapz(yCorr.slice(posMaxS), xDays.slice(posMaxS));
+  const asym = isFinite(tBefore)&&isFinite(tAfter) ? tBefore-tAfter : NaN;
+
+  return {
+    Seed_Date:seedDate, Onset_Date:onsetDate, Onset_Value:onsetVal, Onset_Time_days:onsetTime,
+    Max_Date:maxDate, Max_Value:maxVal, Max_Time_days:maxTime,
+    Offset_Date:offsetDate, Offset_Value:offsetVal, Offset_Time_days:offsetTime,
+    BeforeMaxT_days:beforeMax, AfterMaxT_days:afterMax, LengthGS_days:lengthGS,
+    GreenUpSlope:greenUp, BrownDownSlope:brownDown,
+    TINDVI:tindvi, TINDVIBeforeMax:tBefore, TINDVIAfterMax:tAfter,
+    Asymmetry:asym, N_obs_season:seasonIdx.length,
+    // Debug
+    LeftBase_Date:leftBaseDate, LeftBase_Value:minLeft,
+    RightBase_Date:rightBaseDate, RightBase_Value:minRight,
+    Threshold_Onset:thrOnset, Threshold_Offset:thrOffset,
+    // Chart data
+    _allDays:sD.map(d=>daysBetween(seedDate,d)), _allVals:sV,
+    _seasonDays:xDays, _seasonVals:seasonVals, _baseline:baseline,
+    _thrOnsetY:thrOnset, _thrOffsetY:thrOffset,
+  };
+}
+
+// ══════════════════════════════════════════
+// UI
+// ══════════════════════════════════════════
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active',['config','results','chart'][i]===name));
+  ['config','results','chart'].forEach(t => document.getElementById('tab-'+t).classList.toggle('hidden',t!==name));
+  if (name==='chart' && selectedPlot) renderChart();
+}
+
+function renderSeeds() {
+  const c = document.getElementById('seeds-container'); c.innerHTML='';
+  for (const [k,v] of Object.entries(seeds)) {
+    const row=document.createElement('div'); row.className='seed-row';
+    row.innerHTML=`<span class="seed-key">${k}</span><input type="text" value="${v}" onchange="seeds['${k}']=this.value" style="flex:1"><button class="seed-del" onclick="delete seeds['${k}'];renderSeeds()">×</button>`;
+    c.appendChild(row);
+  }
+}
+function addSeed() {
+  const k=document.getElementById('new-seed-key').value.trim(), v=document.getElementById('new-seed-val').value.trim();
+  if(k&&v){seeds[k]=v; document.getElementById('new-seed-key').value=''; document.getElementById('new-seed-val').value=''; renderSeeds();}
+}
+function handleFile(e) {
+  const file=e.target.files[0]; if(!file)return;
+  document.getElementById('upload-text').innerHTML=`<span class="badge badge-green">${file.name}</span> — clic para cambiar`;
+  const reader=new FileReader();
+  reader.onload=function(ev){
+    const wb=XLSX.read(ev.target.result,{type:'array',cellDates:true});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    rawData=XLSX.utils.sheet_to_json(ws);
+    document.getElementById('file-info').textContent=`✓ ${rawData.length} filas · ${Object.keys(rawData[0]).length} columnas`;
+    document.getElementById('run-btn').className='run-btn enabled';
+    results=[]; skipped=[]; selectedPlot=null;
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function runProcess() {
+  if(!rawData) return;
+  const dateCol=document.getElementById('date-col').value.trim();
+  const ratio=parseFloat(document.getElementById('ratio').value)||.15;
+  const seedBuffer=parseInt(document.getElementById('seed-buffer').value)||0;
+  const confirmPts=parseInt(document.getElementById('confirm-pts').value)||2;
+
+  const dates=rawData.map(r=>parseDateFlex(r[dateCol]));
+  const plotCols=Object.keys(rawData[0]).filter(k=>k!==dateCol);
+  results=[]; skipped=[];
+
+  for (const col of plotCols) {
+    const vals=rawData.map(r=>{const v=r[col]; return(v==null||v==='')?NaN:Number(v);});
+    const vi=[],vv=[],vd=[];
+    for(let i=0;i<vals.length;i++){if(!isNaN(vals[i])&&dates[i]){vi.push(i);vv.push(vals[i]);vd.push(dates[i]);}}
+
+    const sd=findSeedDate(col,seeds);
+    if(!sd||isNaN(sd.getTime())){skipped.push({Plot_ID:col,Reason:'no_seed_match'});continue;}
+
+    const m=computeMetrics(vv,vd,sd,ratio,seedBuffer,confirmPts);
+    if(!m){skipped.push({Plot_ID:col,Reason:'metrics_failed'});continue;}
+    results.push({Plot_ID:col,...m});
+  }
+
+  if(results.length>0){selectedPlot=results[0].Plot_ID; renderResults(); switchTab('results');}
+  else alert('No se pudieron calcular métricas. Revisa las fechas de siembra y la columna de fecha.');
+}
+
+function renderResults() {
+  const c=document.getElementById('results-content');
+  let h=`<div class="results-header">
+    <span class="badge badge-green">${results.length} parcelas</span>
+    <span class="badge badge-yellow">${skipped.length} omitidas</span>
+    <div class="spacer"></div>
+    <button class="export-btn" onclick="exportXlsx()">⬇ Exportar XLSX</button>
+  </div><div class="table-wrap"><table><thead><tr>
+    <th>Plot</th><th>Onset</th><th>Max Date</th><th>Max Val</th>
+    <th>Offset</th><th>Length</th><th>GreenUp</th><th>BrownDown</th>
+    <th>TINDVI</th><th>Asym</th><th>Thr On</th><th>Thr Off</th>
+  </tr></thead><tbody>`;
+  for(const r of results){
+    h+=`<tr onclick="selectedPlot='${r.Plot_ID}';switchTab('chart')">
+      <td style="color:var(--accent);font-weight:700">${r.Plot_ID}</td>
+      <td>${fmtDate(r.Onset_Date)}</td><td>${fmtDate(r.Max_Date)}</td>
+      <td style="color:var(--max)">${r.Max_Value.toFixed(3)}</td>
+      <td>${fmtDate(r.Offset_Date)}</td><td>${r.LengthGS_days}d</td>
+      <td>${r.GreenUpSlope.toFixed(5)}</td><td>${r.BrownDownSlope.toFixed(5)}</td>
+      <td style="font-weight:700">${r.TINDVI.toFixed(2)}</td>
+      <td>${r.Asymmetry.toFixed(2)}</td>
+      <td style="font-size:10px">${r.Threshold_Onset.toFixed(4)}</td>
+      <td style="font-size:10px">${r.Threshold_Offset.toFixed(4)}</td>
+    </tr>`;
+  }
+  h+='</tbody></table></div>';
+  if(skipped.length){
+    h+=`<div class="card" style="margin-top:16px"><div class="card-label" style="color:var(--warn)">Parcelas omitidas</div>`;
+    for(const s of skipped) h+=`<div class="skipped-item">${s.Plot_ID} — <span class="badge badge-red">${s.Reason}</span></div>`;
+    h+='</div>';
+  }
+  c.innerHTML=h;
+}
+
+function renderChart() {
+  const r=results.find(x=>x.Plot_ID===selectedPlot); if(!r) return;
+  const c=document.getElementById('chart-content');
+
+  let chips='<div class="plot-chips">';
+  for(const p of results) chips+=`<button class="chip ${p.Plot_ID===selectedPlot?'active':''}" onclick="selectedPlot='${p.Plot_ID}';renderChart()">${p.Plot_ID}</button>`;
+  chips+='</div>';
+
+  // Metric cards
+  const cards=[
+    {l:'Onset',v:fmtDate(r.Onset_Date),c:'var(--onset)'},
+    {l:'Onset Value',v:r.Onset_Value.toFixed(4),c:'var(--onset)'},
+    {l:'Max Value',v:r.Max_Value.toFixed(3),c:'var(--max)'},
+    {l:'Max Date',v:fmtDate(r.Max_Date),c:'var(--max)'},
+    {l:'Offset',v:fmtDate(r.Offset_Date),c:'var(--offset)'},
+    {l:'Offset Value',v:r.Offset_Value.toFixed(4),c:'var(--offset)'},
+    {l:'Length GS',v:r.LengthGS_days,u:'días',c:'var(--text)'},
+    {l:'Green Up',v:r.GreenUpSlope.toFixed(5),u:'/día',c:'var(--accent)'},
+    {l:'Brown Down',v:r.BrownDownSlope.toFixed(5),u:'/día',c:'var(--warn)'},
+    {l:'TINDVI',v:r.TINDVI.toFixed(2),c:'var(--accent)'},
+    {l:'Before Max',v:r.TINDVIBeforeMax.toFixed(2),c:'var(--text)'},
+    {l:'After Max',v:r.TINDVIAfterMax.toFixed(2),c:'var(--text)'},
+    {l:'Asymmetry',v:r.Asymmetry.toFixed(2),c:'var(--text)'},
+    {l:'Obs',v:r.N_obs_season,c:'var(--text)'},
+  ];
+  let mc='<div class="metrics-grid">';
+  for(const x of cards) mc+=`<div class="metric-card"><div class="metric-label">${x.l}</div><div class="metric-value" style="color:${x.c}">${x.v}${x.u?`<span class="metric-unit">${x.u}</span>`:''}</div></div>`;
+  mc+='</div>';
+
+  // Debug section
+  let dbg=`<div style="margin-top:16px"><div class="card-label" style="margin-bottom:8px">Depuración / Debug</div><div class="debug-grid">
+    <div class="debug-card"><div class="debug-label">Left Base Date</div><div class="debug-value">${fmtDate(r.LeftBase_Date)}</div></div>
+    <div class="debug-card"><div class="debug-label">Left Base Value</div><div class="debug-value">${r.LeftBase_Value.toFixed(4)}</div></div>
+    <div class="debug-card"><div class="debug-label">Right Base Date</div><div class="debug-value">${fmtDate(r.RightBase_Date)}</div></div>
+    <div class="debug-card"><div class="debug-label">Right Base Value</div><div class="debug-value">${r.RightBase_Value.toFixed(4)}</div></div>
+    <div class="debug-card"><div class="debug-label">Threshold Onset</div><div class="debug-value">${r.Threshold_Onset.toFixed(4)}</div></div>
+    <div class="debug-card"><div class="debug-label">Threshold Offset</div><div class="debug-value">${r.Threshold_Offset.toFixed(4)}</div></div>
+  </div></div>`;
+
+  c.innerHTML = chips + '<div class="chart-container"><canvas id="pheno-canvas"></canvas></div>' + mc + dbg;
+
+  // BUILD CHART
+  const ctx=document.getElementById('pheno-canvas').getContext('2d');
+  if(phenoChart) phenoChart.destroy();
+
+  const allData=r._allDays.map((d,i)=>({x:d,y:r._allVals[i]}));
+  const baseData=r._seasonDays.map((d,i)=>({x:d,y:r._baseline[i]}));
+  const seasonData=r._seasonDays.map((d,i)=>({x:d,y:r._seasonVals[i]}));
+
+  const minDay=Math.min(...r._allDays), maxDay=Math.max(...r._allDays);
+
+  phenoChart=new Chart(ctx,{
+    type:'scatter',
+    data:{
+      datasets:[
+        { label:'Season Area', data:seasonData, showLine:true, fill:true,
+          backgroundColor:'rgba(22,163,74,.1)', borderColor:'transparent', pointRadius:0, tension:.3, order:3 },
+        { label:'NDVI', data:allData, showLine:true,
+          borderColor:'#16a34a', borderWidth:2.5, backgroundColor:'#16a34a',
+          pointRadius:3.5, pointBackgroundColor:'#16a34a', pointBorderColor:'#fff', pointBorderWidth:1.5,
+          tension:.3, order:1 },
+        { label:'Línea base', data:baseData, showLine:true,
+          borderColor:'#94a3b8', borderWidth:1.5, borderDash:[8,4], pointRadius:0, tension:0, fill:false, order:2 },
+        // Threshold lines as datasets
+        { label:'Thr Onset', data:[{x:minDay,y:r._thrOnsetY},{x:r.Max_Time_days,y:r._thrOnsetY}],
+          showLine:true, borderColor:'#0284c7', borderWidth:1, borderDash:[3,3], pointRadius:0, order:4 },
+        { label:'Thr Offset', data:[{x:r.Max_Time_days,y:r._thrOffsetY},{x:maxDay,y:r._thrOffsetY}],
+          showLine:true, borderColor:'#7c3aed', borderWidth:1, borderDash:[3,3], pointRadius:0, order:4 },
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:true, aspectRatio:2.4,
+      scales:{
+        x:{ type:'linear',
+          title:{display:true,text:'Días desde siembra',color:'#64748b',font:{family:"'JetBrains Mono'",size:11}},
+          ticks:{color:'#64748b',font:{family:"'JetBrains Mono'",size:10}},
+          grid:{color:'#e2e8f0'}
+        },
+        y:{ title:{display:true,text:'NDVI',color:'#64748b',font:{family:"'JetBrains Mono'",size:11}},
+          ticks:{color:'#64748b',font:{family:"'JetBrains Mono'",size:10}},
+          grid:{color:'#e2e8f0'}
+        }
+      },
+      plugins:{
+        legend:{labels:{color:'#64748b',font:{family:"'JetBrains Mono'",size:10},usePointStyle:true,pointStyle:'circle'}},
+        tooltip:{
+          backgroundColor:'#fff',titleColor:'#1e293b',bodyColor:'#1e293b',borderColor:'#d8dfe8',borderWidth:1,
+          titleFont:{family:"'JetBrains Mono'",size:11},bodyFont:{family:"'JetBrains Mono'",size:11},
+          callbacks:{ title:items=>`Día ${items[0].raw.x}`, label:item=>`${item.dataset.label}: ${item.raw.y.toFixed(4)}` }
+        },
+        annotation:{
+          annotations:{
+            onsetLine:{ type:'line', xMin:r.Onset_Time_days, xMax:r.Onset_Time_days,
+              borderColor:'#0284c7', borderWidth:2, borderDash:[5,3],
+              label:{display:true,content:'Onset',position:'start',backgroundColor:'transparent',color:'#0284c7',font:{family:"'JetBrains Mono'",size:10,weight:'600'}}},
+            maxLine:{ type:'line', xMin:r.Max_Time_days, xMax:r.Max_Time_days,
+              borderColor:'#dc2626', borderWidth:2, borderDash:[5,3],
+              label:{display:true,content:'Max',position:'start',backgroundColor:'transparent',color:'#dc2626',font:{family:"'JetBrains Mono'",size:10,weight:'600'}}},
+            offsetLine:{ type:'line', xMin:r.Offset_Time_days, xMax:r.Offset_Time_days,
+              borderColor:'#7c3aed', borderWidth:2, borderDash:[5,3],
+              label:{display:true,content:'Offset',position:'start',backgroundColor:'transparent',color:'#7c3aed',font:{family:"'JetBrains Mono'",size:10,weight:'600'}}},
+          }
+        }
+      }
+    }
+  });
+}
+
+function exportXlsx() {
+  if(!results.length) return;
+  const wb=XLSX.utils.book_new();
+  const out=results.map(r=>{
+    const {_allDays,_allVals,_seasonDays,_seasonVals,_baseline,_thrOnsetY,_thrOffsetY,...rest}=r;
+    return {...rest,
+      Seed_Date:fmtDate(rest.Seed_Date), Onset_Date:fmtDate(rest.Onset_Date),
+      Max_Date:fmtDate(rest.Max_Date), Offset_Date:fmtDate(rest.Offset_Date),
+      LeftBase_Date:fmtDate(rest.LeftBase_Date), RightBase_Date:fmtDate(rest.RightBase_Date),
+    };
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(out), 'metrics_total');
+  if(skipped.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(skipped), 'skipped');
+  XLSX.writeFile(wb, 'phenology_metrics_v3.xlsx');
+}
+
+renderSeeds();
+</script>
+</body>
+</html>
