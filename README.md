@@ -247,6 +247,7 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 - Jönsson, P., & Eklundh, L. (2004). TIMESAT — a program for analyzing time-series of satellite sensor data. *Computers & Geosciences*, 30(8), 833–845.
 - de Beurs, K. M., & Henebry, G. M. (2010). Spatio-temporal statistical methods for modelling land surface phenology. In *Phenological Research* (pp. 177–208). Springer.
+- Araya, S., et al. (2018). CropPhenology: An R package for extracting crop phenology from time series remotely sensed vegetation index imagery. *Ecological Informatics*, 46, 45–56.
 
 ---
 
